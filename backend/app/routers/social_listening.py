@@ -122,7 +122,6 @@ def analyze_social(request_payload: SocialAnalysisPayload, request: Request, db:
     llm_key = _load_key(db, user_id, request_payload.provider)
     db.close()  # No retener conexión de PostgreSQL durante las llamadas externas.
 
-    diagnostics: list[str] = []
     try:
         mentions = asyncio.run(social_core.collect(
             brand=brand,
@@ -132,9 +131,7 @@ def analyze_social(request_payload: SocialAnalysisPayload, request: Request, db:
             langs=request_payload.languages or None,
             with_comments=request_payload.with_comments,
             days=365,
-            on_log=lambda msg: diagnostics.append(str(msg)[:300]),
         ))
-        collected = len(mentions)
         if mentions:
             mentions = social_core.classify(
                 brand=brand,
@@ -142,9 +139,7 @@ def analyze_social(request_payload: SocialAnalysisPayload, request: Request, db:
                 provider=request_payload.provider,
                 model=model,
                 api_key=llm_key,
-                on_log=lambda msg: diagnostics.append(str(msg)[:300]),
             )
-            diagnostics.append(f"Clasificadas por el LLM: {len(mentions)} de {collected}")
         summary = social_core.report(brand, mentions)
         safe_mentions = [
             {
@@ -160,7 +155,7 @@ def analyze_social(request_payload: SocialAnalysisPayload, request: Request, db:
             for item in mentions
             if isinstance(item.get("analysis"), dict)
         ]
-        return {"summary": summary, "mentions": safe_mentions, "diagnostics": diagnostics[:60]}
+        return {"summary": summary, "mentions": safe_mentions}
     except HTTPException:
         raise
     except Exception as exc:
